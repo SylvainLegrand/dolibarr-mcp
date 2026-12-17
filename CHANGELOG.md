@@ -6,6 +6,9 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html) and adopts th
 
 ## [1.2.0] - Security hardening
 
+### Added
+- Ticket management tools: `get_tickets`, `get_ticket_by_ref`, `search_tickets`, `create_ticket`, `add_ticket_message`, and `update_ticket`. Tickets are addressed by their business reference (`ref`, e.g. `TI1046`) rather than the internal row id; `add_ticket_message` and `update_ticket` resolve a `ref` to the required `track_id`/numeric id automatically.
+
 ### Security
 - Bearer token authentication for the HTTP transport (`MCP_HTTP_TOKEN`); refuses to listen on a non-loopback interface without it.
 - HTTP listener binds `127.0.0.1` by default; Docker Compose publishes on `127.0.0.1` and requires `MCP_HTTP_TOKEN`.
