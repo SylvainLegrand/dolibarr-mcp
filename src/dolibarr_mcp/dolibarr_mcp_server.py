@@ -58,18 +58,28 @@ def _escape_sqlfilter(value: str) -> str:
 
 
 RAW_API_TOOL = "dolibarr_raw_api"
+# InfraS add: raw API split into a read tool and a write tool (MCP_SPLIT_RAW_API)
+API_READ_TOOL = "dolibarr_api_read"
+API_WRITE_TOOL = "dolibarr_api_write"
+_RAW_TOOLS = (RAW_API_TOOL, API_READ_TOOL, API_WRITE_TOOL)
 _WRITE_PREFIXES = ("create_", "update_", "delete_", "add_", "set_", "validate_")
 
 
 def is_write_tool(name: str) -> bool:
     """Return True for tools that modify data in Dolibarr."""
-    return name == RAW_API_TOOL or name.startswith(_WRITE_PREFIXES)
+    return name in (RAW_API_TOOL, API_WRITE_TOOL) or name.startswith(_WRITE_PREFIXES)
 
 
 def is_tool_allowed(name: str, config: Config) -> bool:
     """Apply read-only and raw-API policies to a tool name."""
-    if name == RAW_API_TOOL and not config.mcp_enable_raw_api:
-        return False
+    if name in _RAW_TOOLS:
+        if not config.mcp_enable_raw_api:
+            return False
+        split = bool(getattr(config, "mcp_split_raw_api", False))
+        if name == RAW_API_TOOL and split:
+            return False
+        if name in (API_READ_TOOL, API_WRITE_TOOL) and not split:
+            return False
     if config.mcp_read_only and is_write_tool(name):
         return False
     return True
@@ -1356,6 +1366,62 @@ def _all_tools():
                 "additionalProperties": False,
             },
         ),
+        # InfraS add: split raw API (MCP_SPLIT_RAW_API=true)
+        Tool(
+            name=API_READ_TOOL,
+            description=(
+                "Read any Dolibarr REST endpoint (GET only). Use it when no dedicated tool covers the need "
+                "(proposals, supplier orders and invoices, interventions, contracts, shipments, stock, "
+                "categories, agenda, documents...). Results are limited by the API user's rights."
+            ),
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "endpoint": {
+                        "type": "string",
+                        "description": "Dolibarr API path, e.g. '/proposals', '/supplierinvoices/12'.",
+                    },
+                    "params": {
+                        "type": "object",
+                        "description": "Query parameters (limit, sortfield, sqlfilters...)",
+                    },
+                },
+                "required": ["endpoint"],
+                "additionalProperties": False,
+            },
+        ),
+        Tool(
+            name=API_WRITE_TOOL,
+            description=(
+                "Create (POST), modify (PUT) or delete (DELETE) through any Dolibarr REST endpoint. "
+                "Use it only when no dedicated tool covers the need. Writes to sensitive routes or fields "
+                "are refused by the server, and every write is recorded in a local journal."
+            ),
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "method": {
+                        "type": "string",
+                        "description": "HTTP method",
+                        "enum": ["POST", "PUT", "DELETE"],
+                    },
+                    "endpoint": {
+                        "type": "string",
+                        "description": "Dolibarr API path, e.g. '/proposals', '/thirdparties/12'.",
+                    },
+                    "params": {
+                        "type": "object",
+                        "description": "Query parameters",
+                    },
+                    "data": {
+                        "type": "object",
+                        "description": "Request payload for POST/PUT",
+                    },
+                },
+                "required": ["method", "endpoint"],
+                "additionalProperties": False,
+            },
+        ),
     ]
 
 
@@ -1632,6 +1698,17 @@ async def handle_call_tool(name: str, arguments: dict):
 
             # Raw API Access
             elif name == "dolibarr_raw_api":
+                result = await client.dolibarr_raw_api(**arguments)
+
+            # InfraS add: split raw API
+            elif name == API_READ_TOOL:
+                result = await client.dolibarr_raw_api(
+                    method="GET",
+                    endpoint=arguments["endpoint"],
+                    params=arguments.get("params"),
+                )
+
+            elif name == API_WRITE_TOOL:
                 result = await client.dolibarr_raw_api(**arguments)
             
             else:

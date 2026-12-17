@@ -77,6 +77,36 @@ class Config(BaseSettings):
         default=False,
     )
 
+    # InfraS add: split raw API, write guard and write journal
+    mcp_split_raw_api: bool = Field(
+        description=(
+            "Replace dolibarr_raw_api by dolibarr_api_read (GET) and dolibarr_api_write "
+            "(POST/PUT/DELETE), so that writes can be approved separately in the MCP client"
+        ),
+        default=False,
+    )
+
+    mcp_write_deny_routes: str = Field(
+        description=(
+            "Comma-separated glob patterns of API routes refused for any write "
+            "(POST/PUT/DELETE), e.g. 'users*,setup*,thirdparties/*/bankaccounts*'"
+        ),
+        default="",
+    )
+
+    mcp_write_deny_fields: str = Field(
+        description="Comma-separated field names refused anywhere in a write payload (case-insensitive)",
+        default="",
+    )
+
+    mcp_write_log: str = Field(
+        description=(
+            "Path of a JSON Lines journal of write requests "
+            "(date, method, route, field names, outcome; never the values)"
+        ),
+        default="",
+    )
+
     allow_ref_autogen: bool = Field(
         description="Allow automatic generation of reference fields when missing",
         default=False,
