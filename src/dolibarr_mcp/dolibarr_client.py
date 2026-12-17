@@ -531,6 +531,13 @@ class DolibarrClient:
         payload.setdefault("status", payload.get("status", 1))
         payload.setdefault("country_id", payload.get("country_id", 1))
 
+        # InfraS add: let Dolibarr generate third-party codes ("auto"), which
+        # some numbering modules require (ErrorCustomerCodeRequired otherwise).
+        if payload.get("client"):
+            payload.setdefault("code_client", "auto")
+        if payload.get("fournisseur"):
+            payload.setdefault("code_fournisseur", "auto")
+
         result = await self.request("POST", "thirdparties", data=payload)
         return self._extract_identifier(result)
 
